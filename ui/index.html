@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hinglish Caption Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">CC</div>
+        <div>
+          <div class="brand-title">Hinglish Caption Studio</div>
+          <div class="brand-sub">Urdu Voiceover → Exact-Timed Roman Urdu Captions</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btnOpenVideo" class="btn btn-secondary">
+          <span>📁</span> Open Video
+        </button>
+        <button id="btnGenerate" class="btn btn-primary" disabled>
+          <span>✨</span> Generate Captions
+        </button>
+        <button id="btnSettings" class="btn btn-ghost">
+          <span>⚙️</span> Settings
+        </button>
+        <button id="btnExport" class="btn btn-accent" disabled>
+          <span>🎬</span> Export MP4
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 3-Pane Studio -->
+    <main class="studio-grid">
+      <!-- Left: Video Preview -->
+      <section class="panel preview-panel">
+        <div class="panel-header">
+          <span>Live Preview</span>
+          <span id="videoMetaBadge" class="badge muted">No video loaded</span>
+        </div>
+
+        <div id="dropZone" class="video-stage">
+          <div id="emptyState" class="empty-stage">
+            <div class="empty-icon">🎥</div>
+            <div class="empty-title">Drop your video here</div>
+            <div class="empty-desc">
+              Urdu voiceover (60s – 2min+ Shorts, Reels, TikTok, YouTube)<br />
+              MP4, MOV, MKV, WEBM supported
+            </div>
+            <button id="btnStagePick" class="btn btn-primary" style="margin-top: 12px;">
+              Choose Video File
+            </button>
+            <input id="fileInputFallback" type="file" accept="video/*" hidden />
+          </div>
+
+          <div id="playerWrap" class="player-wrap hidden">
+            <video id="videoPlayer" playsinline></video>
+            <div id="captionOverlay" class="caption-overlay"></div>
+          </div>
+        </div>
+
+        <div class="transport-bar">
+          <button id="btnPlayPause" class="icon-btn" disabled title="Play / Pause (Space)">▶</button>
+          <span id="timeDisplay" class="time-code">00:00.00 / 00:00.00</span>
+          <input id="seekBar" type="range" min="0" max="100" step="0.01" value="0" disabled />
+          <select id="playbackSpeed" class="mini-select" title="Playback speed">
+            <option value="0.75">0.75x</option>
+            <option value="1" selected>1.0x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Center: Word Sync Editor -->
+      <section class="panel editor-panel">
+        <div class="panel-header">
+          <div class="header-left">
+            <span>Synced Roman Urdu Words</span>
+            <span id="methodBadge" class="badge hidden"></span>
+          </div>
+          <div class="header-tools">
+            <button id="btnShiftBack" class="btn-xs" title="Shift all captions -50ms" disabled>-50ms</button>
+            <button id="btnShiftFwd" class="btn-xs" title="Shift all captions +50ms" disabled>+50ms</button>
+            <button id="btnReconvert" class="btn-xs" title="Re-run Hinglish conversion using current Settings" disabled>↻ Re-convert</button>
+          </div>
+        </div>
+
+        <!-- Progress Banner -->
+        <div id="progressBanner" class="progress-banner hidden">
+          <div class="progress-top">
+            <span id="progressText">Working...</span>
+            <span id="progressPct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Export Success Banner -->
+        <div id="exportBanner" class="export-banner hidden">
+          <div>
+            <strong id="exportBannerTitle">Export ready!</strong>
+            <div id="exportBannerPath" class="export-path"></div>
+          </div>
+          <button id="btnShowInFolder" class="btn btn-secondary btn-sm">Open Folder</button>
+        </div>
+
+        <div id="wordsContainer" class="words-container">
+          <div class="words-empty">
+            Upload a video and click <strong>Generate Captions</strong>.<br />
+            Every spoken Urdu word will be synced to the exact millisecond in Roman Urdu (Hinglish).
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Style Panel -->
+      <aside class="panel style-panel">
+        <div class="panel-header">
+          <span>Caption Style</span>
+          <span class="badge">WYSIWYG</span>
+        </div>
+
+        <div class="style-scroll">
+          <div class="control-group">
+            <label class="group-label">Quick Presets</label>
+            <div class="preset-grid">
+              <button class="preset-btn active" data-preset="tiktok_highlight">TikTok Pop</button>
+              <button class="preset-btn" data-preset="hormozi_rapid">Hormozi 1-Word</button>
+              <button class="preset-btn" data-preset="clean_box">Clean Box</button>
+              <button class="preset-btn" data-preset="neon_mint">Neon Mint</button>
+              <button class="preset-btn" data-preset="classic">Classic</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="group-label">Display Mode</label>
+            <select id="optDisplayMode" class="input-field">
+              <option value="phrase_highlight">Phrase + Exact Word Highlight</option>
+              <option value="word_by_word">Single Word at a Time (Exact Pop)</option>
+              <option value="classic_phrase">Classic Phrase (Static)</option>
+            </select>
+          </div>
+
+          <div class="control-row">
+            <div class="control-group half">
+              <label class="group-label">Words / Line: <span id="lblWordsPerLine">4</span></label>
+              <input id="optWordsPerLine" type="range" min="1" max="7" value="4" />
+            </div>
+            <div class="control-group half">
+              <label class="group-label">Position</label>
+              <select id="optPosition" class="input-field">
+                <option value="bottom">Bottom</option>
+                <option value="center">Center</option>
+                <option value="top">Top</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="group-label">Vertical Margin: <span id="lblMarginV">140</span>px</label>
+            <input id="optMarginV" type="range" min="30" max="500" step="10" value="140" />
+          </div>
+
+          <div class="control-row">
+            <div class="control-group half">
+              <label class="group-label">Font</label>
+              <select id="optFontName" class="input-field">
+                <option value="Arial">Arial</option>
+                <option value="Segoe UI">Segoe UI</option>
+                <option value="Impact">Impact</option>
+                <option value="Verdana">Verdana</option>
+                <option value="Tahoma">Tahoma</option>
+              </select>
+            </div>
+            <div class="control-group half">
+              <label class="group-label">Size: <span id="lblFontSize">52</span></label>
+              <input id="optFontSize" type="range" min="26" max="96" value="52" />
+            </div>
+          </div>
+
+          <div class="control-row toggles">
+            <label class="check-label"><input id="optBold" type="checkbox" checked /> Bold</label>
+            <label class="check-label"><input id="optUppercase" type="checkbox" /> UPPERCASE</label>
+          </div>
+
+          <div class="control-row colors-row">
+            <div class="color-item">
+              <label>Text</label>
+              <input id="optTextColor" type="color" value="#FFFFFF" />
+            </div>
+            <div class="color-item">
+              <label>Active Word</label>
+              <input id="optHighlightColor" type="color" value="#FFE600" />
+            </div>
+            <div class="color-item">
+              <label>Outline</label>
+              <input id="optOutlineColor" type="color" value="#000000" />
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="group-label">Outline Width: <span id="lblOutlineW">4</span>px</label>
+            <input id="optOutlineW" type="range" min="0" max="10" step="1" value="4" />
+          </div>
+
+          <div class="control-group">
+            <label class="check-label" style="margin-bottom: 8px;">
+              <input id="optBgEnabled" type="checkbox" /> Caption Background Box
+            </label>
+            <div class="control-row colors-row">
+              <div class="color-item">
+                <label>Box Color</label>
+                <input id="optBgColor" type="color" value="#000000" />
+              </div>
+              <div class="control-group" style="flex:1; margin:0;">
+                <label class="group-label">Opacity: <span id="lblBgOpacity">65%</span></label>
+                <input id="optBgOpacity" type="range" min="0.1" max="1" step="0.05" value="0.65" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Transcription & AI Roman Urdu Settings</h3>
+        <button id="btnCloseSettings" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="control-group">
+          <label class="group-label">Local Speech Model (Exact Word Timestamps)</label>
+          <select id="cfgWhisperModel" class="input-field">
+            <option value="tiny">tiny (Fastest, lower accuracy)</option>
+            <option value="base">base (Fast, Ready to Use)</option>
+            <option value="small">small (Higher Urdu accuracy, downloads ~480MB)</option>
+            <option value="medium">medium (Best accuracy, slower on CPU)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label class="group-label">Spoken Language</label>
+          <select id="cfgWhisperLang" class="input-field">
+            <option value="ur">Urdu / Hinglish (Recommended)</option>
+            <option value="auto">Auto-detect</option>
+          </select>
+        </div>
+
+        <hr class="divider" />
+
+        <div class="control-group">
+          <label class="check-label">
+            <input id="cfgUseAi" type="checkbox" checked />
+            Use RouteAPI / OpenAI LLM for Natural Hinglish Spelling (auto-falls back to offline if unavailable)
+          </label>
+        </div>
+
+        <div class="control-group">
+          <label class="group-label">API Endpoint URL</label>
+          <input id="cfgApiBase" type="text" class="input-field" placeholder="https://api.routeapi.ai/v1" />
+        </div>
+
+        <div class="control-group">
+          <label class="group-label">API Key</label>
+          <input id="cfgApiKey" type="password" class="input-field" placeholder="sk-..." />
+        </div>
+
+        <div class="control-group">
+          <label class="group-label">Model Name</label>
+          <input id="cfgApiModel" type="text" class="input-field" list="modelSuggestions" placeholder="deepseek-v4.1-flash" />
+          <datalist id="modelSuggestions">
+            <option value="deepseek-v4.1-flash"></option>
+            <option value="qwen3.8-flash"></option>
+            <option value="gpt-5.4"></option>
+            <option value="claude-haiku-4-5-20251001"></option>
+          </datalist>
+        </div>
+
+        <div id="apiTestResult" class="api-test-result hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnTestApi" class="btn btn-secondary">Test API</button>
+        <button id="btnSaveSettings" class="btn btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
