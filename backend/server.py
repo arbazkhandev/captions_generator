@@ -44,9 +44,11 @@ class PathPayload(BaseModel):
 
 
 class ConfigPayload(BaseModel):
+    engine_mode: Optional[str] = None
     use_ai_transliteration: Optional[bool] = None
     api_base_url: Optional[str] = None
     api_key: Optional[str] = None
+    audio_model: Optional[str] = None
     api_model: Optional[str] = None
     whisper_model: Optional[str] = None
     whisper_language: Optional[str] = None

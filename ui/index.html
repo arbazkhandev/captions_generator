@@ -237,7 +237,15 @@
       </div>
       <div class="modal-body">
         <div class="control-group">
-          <label class="group-label">Local Speech Model (Exact Word Timestamps)</label>
+          <label class="group-label">Caption Engine Mode</label>
+          <select id="cfgEngineMode" class="input-field">
+            <option value="cloud_audio">RouteAPI Cloud Sync (Default — Fast &amp; Accurate)</option>
+            <option value="local_whisper">Free Offline Backup (Local Whisper — No API Needed)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label class="group-label">Local Speech Model (for Free Offline Mode)</label>
           <select id="cfgWhisperModel" class="input-field">
             <option value="tiny">tiny (Fastest, lower accuracy)</option>
             <option value="base">base (Fast, Ready to Use)</option>

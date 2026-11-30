@@ -725,6 +725,7 @@ function hideProgress() {
 
 function openSettings() {
   const c = state.config || {};
+  $("cfgEngineMode").value = c.engine_mode || "cloud_audio";
   $("cfgWhisperModel").value = c.whisper_model || "base";
   $("cfgWhisperLang").value = c.whisper_language || "ur";
   $("cfgUseAi").checked = c.use_ai_transliteration !== false;
@@ -769,6 +770,7 @@ async function testApiConnection() {
 
 async function saveSettings() {
   const payload = {
+    engine_mode: $("cfgEngineMode").value,
     whisper_model: $("cfgWhisperModel").value,
     whisper_language: $("cfgWhisperLang").value,
     use_ai_transliteration: $("cfgUseAi").checked,

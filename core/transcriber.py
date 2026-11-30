@@ -20,14 +20,32 @@ _MODEL_LOCK = threading.Lock()
 _MODEL_CACHE: Dict[Tuple[str, str], Any] = {}
 
 
+def _has_cached_whisper_model(model_size: str) -> bool:
+    hub_dir = Path.home() / ".cache" / "huggingface" / "hub" / f"models--Systran--faster-whisper-{model_size}" / "snapshots"
+    if not hub_dir.exists():
+        return False
+    for snap in hub_dir.iterdir():
+        model_bin = snap / "model.bin"
+        if model_bin.exists() and model_bin.stat().st_size > 1_000_000:
+            return True
+    return False
+
+
 def get_whisper_model(model_size: str = "base", compute_type: str = "int8"):
     from faster_whisper import WhisperModel
 
-    key = (model_size, compute_type)
+    resolved_size = model_size
+    if not _has_cached_whisper_model(resolved_size):
+        for cand in ("small", "base", "tiny", "medium"):
+            if _has_cached_whisper_model(cand):
+                resolved_size = cand
+                break
+
+    key = (resolved_size, compute_type)
     with _MODEL_LOCK:
         if key not in _MODEL_CACHE:
             _MODEL_CACHE[key] = WhisperModel(
-                model_size,
+                resolved_size,
                 device="cpu",
                 compute_type=compute_type,
             )
@@ -340,8 +358,24 @@ def transcribe_and_align(
     cfg: Dict[str, Any],
     on_progress: Optional[Callable[[int, str], None]] = None,
 ) -> Dict[str, Any]:
-    """Dispatch transcription to Cloud Audio Sync (default) or Local Whisper (offline)."""
+    """
+    Primary: Cloud Audio Sync (RouteAPI).
+    Automatic Backup: If API fails (limit/quota/key/network error), automatically falls back
+    to 100% offline Local Whisper + Offline Roman Urdu without needing any AI API.
+    """
     engine_mode = cfg.get("engine_mode", "cloud_audio")
     if engine_mode == "local_whisper":
-        return transcribe_local_whisper(wav_path, cfg, on_progress=on_progress)
-    return transcribe_cloud_audio(wav_path, cfg, on_progress=on_progress)
+        offline_cfg = dict(cfg)
+        offline_cfg["use_ai_transliteration"] = False
+        return transcribe_local_whisper(wav_path, offline_cfg, on_progress=on_progress)
+
+    try:
+        return transcribe_cloud_audio(wav_path, cfg, on_progress=on_progress)
+    except Exception as exc:
+        if on_progress:
+            on_progress(12, "API unavailable — starting automatic offline backup (without AI API)...")
+        offline_cfg = dict(cfg)
+        offline_cfg["use_ai_transliteration"] = False
+        result = transcribe_local_whisper(wav_path, offline_cfg, on_progress=on_progress)
+        result["ai_error"] = str(exc)
+        return result
