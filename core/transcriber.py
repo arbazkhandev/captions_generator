@@ -3,6 +3,7 @@ import json
 import os
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -108,29 +109,53 @@ def _transcribe_cloud_chunk(
         "- If the clip has only background noise/silence with no speech, return []."
     )
 
-    resp = requests.post(
-        f"{api_base}/chat/completions",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": audio_model,
-            "temperature": 0.0,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {"type": "input_audio", "input_audio": {"data": b64, "format": "mp3"}},
-                    ],
-                }
-            ],
-        },
-        timeout=45,
-    )
-    if resp.status_code != 200:
-        raise RuntimeError(f"Cloud Audio API HTTP {resp.status_code}: {resp.text[:200]}")
+    candidates: List[str] = []
+    for m in (audio_model, "gemini-3-flash-preview", "gemini-3.5-flash"):
+        if m and m not in candidates:
+            candidates.append(m)
+
+    resp = None
+    last_err: Optional[Exception] = None
+    for model_name in candidates:
+        for attempt in range(2):
+            try:
+                r = requests.post(
+                    f"{api_base}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": model_name,
+                        "temperature": 0.0,
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": [
+                                    {"type": "text", "text": prompt},
+                                    {"type": "input_audio", "input_audio": {"data": b64, "format": "mp3"}},
+                                ],
+                            }
+                        ],
+                    },
+                    timeout=90,
+                )
+                if r.status_code == 200:
+                    resp = r
+                    break
+                last_err = RuntimeError(f"Cloud Audio API HTTP {r.status_code} ({model_name}): {r.text[:200]}")
+                # Retry transient 404/429/5xx errors; fail fast on auth errors like 401/403
+                if r.status_code in (401, 403):
+                    raise last_err
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+                last_err = exc
+            if attempt == 0:
+                time.sleep(1.5)
+        if resp is not None:
+            break
+
+    if resp is None:
+        raise RuntimeError(str(last_err or "Cloud Audio API request failed"))
 
     content = resp.json()["choices"][0]["message"]["content"]
     items = _extract_json_array(content)
@@ -209,7 +234,7 @@ def transcribe_cloud_audio(
     completed = 0
     total = len(chunk_jobs)
 
-    with ThreadPoolExecutor(max_workers=min(3, total)) as pool:
+    with ThreadPoolExecutor(max_workers=min(2, total)) as pool:
         future_map = {
             pool.submit(_transcribe_cloud_chunk, idx, mp3, cs, ce, cfg): idx
             for idx, mp3, cs, ce in chunk_jobs
